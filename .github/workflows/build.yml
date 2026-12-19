@@ -24,6 +24,11 @@ jobs:
           fi
           PROJECT_FILE=$(find . -name project.godot -not -path "./.git/*" | head -1)
           echo "PROJECT_DIR=$(dirname "$PROJECT_FILE")" >> "$GITHUB_ENV"
+          # Android export needs ETC2/ASTC texture compression enabled
+          if ! grep -q import_etc2_astc "$PROJECT_FILE"; then
+            sed -i '/^\[rendering\]/a textures/vram_compression/import_etc2_astc=true' "$PROJECT_FILE"
+          fi
+          cat "$PROJECT_FILE"
 
       - uses: actions/setup-java@v5
         with:
