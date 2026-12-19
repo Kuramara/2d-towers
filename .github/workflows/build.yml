@@ -46,7 +46,10 @@ jobs:
         run: |
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "build-tools;33.0.2" "platforms;android-33" > /dev/null
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "cmdline-tools;latest" "platform-tools" "build-tools;34.0.0" "platforms;android-34" "cmake;3.10.2.4988404" "ndk;23.2.8568313" > /dev/null
+          echo "SDK=$SDK"; ls "$SDK" "$SDK/build-tools" "$SDK/platforms" "$SDK/cmdline-tools"
+          echo "JAVA_HOME=$JAVA_HOME"; java -version
+          ls -la ~/.local/share/godot/export_templates/*/ | head -30
           keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -alias androiddebugkey \
             -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android \
             -dname "CN=Android Debug,O=Android,C=US"
@@ -85,3 +88,4 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: Portal Siege build ${{ github.run_number }}
           files: build/portal_siege.apk
+        
