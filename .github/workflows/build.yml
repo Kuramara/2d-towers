@@ -8,13 +8,13 @@ permissions:
   contents: write
 
 env:
-  GODOT_VERSION: "4.2.2"
+  GODOT_VERSION: "4.8"
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Find project (unzips it if you uploaded the zip)
         run: |
@@ -25,31 +25,38 @@ jobs:
           PROJECT_FILE=$(find . -name project.godot -not -path "./.git/*" | head -1)
           echo "PROJECT_DIR=$(dirname "$PROJECT_FILE")" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Install Godot and export templates
         run: |
-          BASE=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
-          curl -fsSL -o godot.zip $BASE/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
-          curl -fsSL -o templates.tpz $BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          V=${GODOT_VERSION}-stable
+          for BASE in https://github.com/godotengine/godot/releases/download/$V https://github.com/godotengine/godot-builds/releases/download/$V; do
+            if curl -fsSL -o godot.zip $BASE/Godot_v${V}_linux.x86_64.zip 2>/dev/null; then break; fi
+          done
+          for BASE in https://github.com/godotengine/godot/releases/download/$V https://github.com/godotengine/godot-builds/releases/download/$V; do
+            if curl -fsSL -o templates.tpz $BASE/Godot_v${V}_export_templates.tpz 2>/dev/null; then break; fi
+          done
+          ls -la godot.zip templates.tpz
           unzip -q godot.zip
-          chmod +x Godot_v${GODOT_VERSION}-stable_linux.x86_64
-          sudo mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot
+          chmod +x Godot_v${V}_linux.x86_64
+          sudo mv Godot_v${V}_linux.x86_64 /usr/local/bin/godot
           mkdir -p ~/.local/share/godot/export_templates
           unzip -q templates.tpz -d tpl
           mv tpl/templates ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          godot --version
 
       - name: Android SDK, debug keystore and Godot settings
         run: |
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          "$SDK/cmdline-tools/latest/bin/sdkmanager" "cmdline-tools;latest" "platform-tools" "build-tools;34.0.0" "platforms;android-34" "cmake;3.10.2.4988404" "ndk;23.2.8568313" > /dev/null
-          echo "SDK=$SDK"; ls "$SDK" "$SDK/build-tools" "$SDK/platforms" "$SDK/cmdline-tools"
-          echo "JAVA_HOME=$JAVA_HOME"; java -version
-          ls -la ~/.local/share/godot/export_templates/*/ | head -30
+          SM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SM" --licenses > /dev/null || true
+          "$SM" "cmdline-tools;latest" "platform-tools" "build-tools;36.1.0" "platforms;android-36" || true
+          echo "SDK=$SDK"; ls "$SDK" "$SDK/build-tools" "$SDK/platforms"
+          echo "JAVA_HOME=$JAVA_HOME"
+          ls ~/.local/share/godot/export_templates/*/ | head -30
           keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -alias androiddebugkey \
             -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android \
             -dname "CN=Android Debug,O=Android,C=US"
@@ -64,6 +71,7 @@ jobs:
           export/android/debug_keystore_user = "androiddebugkey"
           export/android/debug_keystore_pass = "android"
           EOT
+          cp ~/.config/godot/editor_settings-4.tres ~/.config/godot/editor_settings-${GODOT_VERSION}.tres
 
       - name: Export APK
         env:
@@ -72,12 +80,16 @@ jobs:
           GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
         run: |
           mkdir -p build
-          timeout 300 godot --headless --path "$PROJECT_DIR" --import || true
-          godot --headless --path "$PROJECT_DIR" --export-debug "Android" "$GITHUB_WORKSPACE/build/portal_siege.apk"
+          timeout 300 godot --headless --path "$PROJECT_DIR" --import > import.log 2>&1 || true
+          godot --headless --path "$PROJECT_DIR" --export-debug "Android" "$GITHUB_WORKSPACE/build/portal_siege.apk" > export.log 2>&1 || true
+          echo "=========== EXPORT LOG (last 80 lines) ==========="
+          tail -80 export.log
+          echo "=========== IMPORT LOG ERRORS ==========="
+          grep -iE "error|missing|invalid" import.log | head -20 || true
           ls -la build
-          test -f build/portal_siege.apk
+          if [ ! -f build/portal_siege.apk ]; then echo "APK NOT CREATED - see EXPORT LOG above"; exit 1; fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: portal-siege-apk
           path: build/portal_siege.apk
@@ -88,4 +100,3 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: Portal Siege build ${{ github.run_number }}
           files: build/portal_siege.apk
-        
