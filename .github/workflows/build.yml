@@ -62,9 +62,11 @@ jobs:
           echo "SDK=$SDK"; ls "$SDK" "$SDK/build-tools" "$SDK/platforms"
           echo "JAVA_HOME=$JAVA_HOME"
           ls ~/.local/share/godot/export_templates/*/ | head -30
-          keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -alias androiddebugkey \
-            -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android \
-            -dname "CN=Android Debug,O=Android,C=US"
+          # Same key every build, so new APKs install over the old one and keep the save
+          if [ ! -f "$GITHUB_WORKSPACE/debug.keystore" ]; then
+            echo "debug.keystore is missing - upload it to the top level of the repo"; exit 1
+          fi
+          cp "$GITHUB_WORKSPACE/debug.keystore" "$RUNNER_TEMP/debug.keystore"
           mkdir -p ~/.config/godot
           cat > ~/.config/godot/editor_settings-4.tres <<EOT
           [gd_resource type="EditorSettings" format=3]
